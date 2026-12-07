@@ -33,7 +33,7 @@ public class MainActivity extends Activity {
  LinearLayout root,items;TextView heading,now;Button play,random,loop;SeekBar seek;
  MediaPlayer player;int position=-1;boolean shuffle=false,repeat=false,favs=false;String selected=null,search="";
  int background=0xff0a0d17,panel=0x99202a3d,orange=0xffb46aff;
- int sceneIndex; TextView sceneLabel; boolean explore=false;
+ int sceneIndex; TextView sceneLabel; boolean explore=false; String streamUrl=null;
  int dp(int x){return (int)(x*getResources().getDisplayMetrics().density+.5f);}
  GradientDrawable bg(int color){GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{color,0x33221a38});d.setCornerRadius(dp(16));d.setStroke(dp(1),0x55c3a2ff);return d;}
  TextView text(String s,int size){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(Color.WHITE);return t;}
@@ -112,23 +112,44 @@ public class MainActivity extends Activity {
  void renderExplore(){
   heading.setText("Explorar • Buscar na internet");
   TextView intro=text("Pesquise artistas, remixes e músicas nas plataformas oficiais. A reprodução online segue as regras de cada serviço.",13);intro.setPadding(dp(10),dp(14),dp(10),dp(18));intro.setBackground(glass(0x77452c63,0x66c1a3f1,18));items.addView(intro,new LinearLayout.LayoutParams(-1,-2));
-  String[] services={"▶  YouTube","☁  SoundCloud","♫  Spotify"};
-  String[] descriptions={"Encontre vídeos e músicas no YouTube","Encontre faixas e mixes no SoundCloud","Encontre artistas e músicas no Spotify"};
-  String[] urls={"https://www.youtube.com/results?search_query=","https://soundcloud.com/search?q=","https://open.spotify.com/search/"};
+  String[] services={"♫  Reproduzir link de áudio","▶  YouTube","☁  SoundCloud","♫  Spotify"};
+  String[] descriptions={"Cole um URL direto de MP3, AAC ou stream compatível","Encontre vídeos e músicas no YouTube","Encontre faixas e mixes no SoundCloud","Encontre artistas e músicas no Spotify"};
+  String[] urls={"","https://www.youtube.com/results?search_query=","https://soundcloud.com/search?q=","https://open.spotify.com/search/"};
   for(int i=0;i<services.length;i++){
    final String base=urls[i];LinearLayout tile=new LinearLayout(this);tile.setOrientation(1);tile.setPadding(dp(18),dp(14),dp(18),dp(14));tile.setBackground(glass(0x88402b5d,0x99b591f1,18));
    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(92));lp.topMargin=dp(10);items.addView(tile,lp);
    TextView title=text(services[i],19);title.setTypeface(null,Typeface.BOLD);tile.addView(title);
    TextView desc=text(descriptions[i]+"  ↗",12);desc.setTextColor(0xffd6c0ed);tile.addView(desc);
-   tile.setOnClickListener(v->{String term=search.trim();if(term.isEmpty()){Toast.makeText(this,"Digite o nome da música na busca acima",Toast.LENGTH_LONG).show();return;}
+   tile.setOnClickListener(v->{if(base.isEmpty()){askStream();return;}String term=search.trim();if(term.isEmpty()){Toast.makeText(this,"Digite o nome da música na busca acima",Toast.LENGTH_LONG).show();return;}
     try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(base+Uri.encode(term))));}catch(Exception e){Toast.makeText(this,"Nenhum navegador disponível",Toast.LENGTH_LONG).show();}
    });
   }
   TextView note=text("DICA: as músicas do celular continuam disponíveis offline. YouTube e Spotify não autorizam extrair o áudio dos seus players para reprodução oculta no MidiPlay.",12);
   note.setTextColor(0xffbfaed7);note.setPadding(dp(8),dp(18),dp(8),dp(8));items.addView(note);
  }
+ void askStream(){
+  EditText address=new EditText(this);address.setSingleLine();address.setHint("https://exemplo.com/audio.mp3");address.setInputType(android.text.InputType.TYPE_TEXT_VARIATION_URI);
+  LinearLayout pad=new LinearLayout(this);pad.setPadding(dp(18),dp(8),dp(18),0);pad.addView(address,new LinearLayout.LayoutParams(-1,dp(52)));
+  new AlertDialog.Builder(this).setTitle("Reproduzir áudio por URL").setMessage("Use um link direto de áudio ou stream autorizado. Links comuns do YouTube e Spotify não são fluxos de áudio.") .setView(pad)
+  .setPositiveButton("Reproduzir",(d,w)->playStream(address.getText().toString().trim())).setNegativeButton("Cancelar",null).show();
+ }
+ void playStream(String url){
+  Uri uri;try{uri=Uri.parse(url);}catch(Exception e){return;}
+  if(!("https".equalsIgnoreCase(uri.getScheme())||"http".equalsIgnoreCase(uri.getScheme()))||uri.getHost()==null){Toast.makeText(this,"Informe um URL HTTP ou HTTPS válido",Toast.LENGTH_LONG).show();return;}
+  String host=uri.getHost().toLowerCase(Locale.ROOT);
+  if(host.equals("youtube.com")||host.endsWith(".youtube.com")||host.equals("youtu.be")||host.equals("spotify.com")||host.endsWith(".spotify.com")||host.equals("soundcloud.com")||host.endsWith(".soundcloud.com")){
+   Toast.makeText(this,"Essa página não é um link direto de áudio",Toast.LENGTH_LONG).show();return;
+  }
+  try{if(player!=null){player.release();player=null;}queue.clear();position=-1;streamUrl=url;
+   MediaPlayer next=new MediaPlayer();player=next;next.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build());
+   next.setDataSource(this,uri);now.setText("Carregando áudio online…");play.setText("…");
+   next.setOnPreparedListener(mp->{if(player!=mp)return;mp.start();now.setText("♫  Rádio / Áudio online");play.setText("Ⅱ");});
+   next.setOnErrorListener((mp,what,extra)->{if(player==mp){now.setText("Não foi possível reproduzir este link");play.setText("▶");}return true;});
+   next.prepareAsync();
+  }catch(Exception e){Toast.makeText(this,"Falha ao abrir o áudio: "+e.getMessage(),Toast.LENGTH_LONG).show();}
+ }
  void playSong(Song s){queue.clear();for(Song song:songs)if(included(song))queue.add(song);position=queue.indexOf(s);if(position<0){queue.add(s);position=queue.size()-1;}start(s);}
- void start(Song s){try{if(player!=null)player.release();player=new MediaPlayer();player.setDataSource(this,s.uri);player.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build());player.setOnCompletionListener(mp->{if(repeat)start(s);else step(1);});player.prepare();player.start();now.setText(s.title+" — "+s.artist);play.setText("Ⅱ");}catch(Exception e){Toast.makeText(this,"Erro ao tocar: "+e.getMessage(),Toast.LENGTH_LONG).show();}}
+ void start(Song s){try{if(player!=null)player.release();streamUrl=null;player=new MediaPlayer();player.setDataSource(this,s.uri);player.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build());player.setOnCompletionListener(mp->{if(repeat)start(s);else step(1);});player.prepare();player.start();now.setText(s.title+" — "+s.artist);play.setText("Ⅱ");}catch(Exception e){Toast.makeText(this,"Erro ao tocar: "+e.getMessage(),Toast.LENGTH_LONG).show();}}
  void toggle(){if(player==null){if(!songs.isEmpty())playSong(songs.get(0));return;}if(player.isPlaying()){player.pause();play.setText("▶");}else{player.start();play.setText("Ⅱ");}}
  void step(int delta){if(queue.isEmpty())return;position=shuffle?new Random().nextInt(queue.size()):(position+delta+queue.size())%queue.size();start(queue.get(position));}
  void createPlaylist(){EditText field=new EditText(this);new AlertDialog.Builder(this).setTitle("Nova playlist").setView(field).setPositiveButton("Criar",(d,w)->{String name=field.getText().toString().trim();if(!name.isEmpty()){playlists.putIfAbsent(name,new LinkedHashSet<>());selected=name;favs=false;save();render();}}).setNegativeButton("Cancelar",null).show();}
