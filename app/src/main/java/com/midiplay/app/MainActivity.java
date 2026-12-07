@@ -151,7 +151,7 @@ public class MainActivity extends Activity {
    final String msg=message;runOnUiThread(()->{searchingOnline=false;onlineTracks.clear();onlineTracks.addAll(found);onlineMessage=msg;if(explore)render();});
   }).start();
  }
- void playOnline(OnlineTrack t){playStream(t.audio);now.setText("Carregando: "+t.title+" — "+t.artist);onlineTitle=t.title+" — "+t.artist;}
+ void playOnline(OnlineTrack t){onlineTitle=t.title+" — "+t.artist;playStream(t.audio);now.setText("Carregando: "+onlineTitle);}
  String onlineTitle="";
  void askStream(){
   EditText address=new EditText(this);address.setSingleLine();address.setHint("https://exemplo.com/audio.mp3");address.setInputType(android.text.InputType.TYPE_TEXT_VARIATION_URI);
@@ -166,19 +166,19 @@ public class MainActivity extends Activity {
   if(host.equals("youtube.com")||host.endsWith(".youtube.com")||host.equals("youtu.be")||host.equals("spotify.com")||host.endsWith(".spotify.com")||host.equals("soundcloud.com")||host.endsWith(".soundcloud.com")){
    Toast.makeText(this,"Essa página não é um link direto de áudio",Toast.LENGTH_LONG).show();return;
   }
-  try{onlineTitle="";if(player!=null){player.release();player=null;}PlaybackService.player=null;queue.clear();position=-1;streamUrl=url;
+  try{if(player!=null){player.release();player=null;}PlaybackService.player=null;queue.clear();position=-1;streamUrl=url;
    MediaPlayer next=new MediaPlayer();player=next;next.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build());
    next.setDataSource(this,uri);now.setText("Carregando áudio online…");play.setText("…");
-   next.setOnPreparedListener(mp->{if(player!=mp)return;mp.start();now.setText(onlineTitle.isEmpty()?"♫  Áudio online":onlineTitle);play.setText("Ⅱ");PlaybackService.setPlayer(mp,now.getText().toString());startPlaybackService();});
+   next.setOnPreparedListener(mp->{if(player!=mp)return;mp.start();now.setText(onlineTitle.isEmpty()?"♫  Áudio online":onlineTitle);play.setText("Ⅱ");PlaybackService.setPlayer(mp,now.getText().toString());java.util.ArrayList<String> urls=new java.util.ArrayList<>(),titles=new java.util.ArrayList<>();int selectedIndex=0;for(OnlineTrack t:onlineTracks){if(t.audio.equals(url))selectedIndex=urls.size();urls.add(t.audio);titles.add(t.title+" — "+t.artist);}if(urls.isEmpty()){urls.add(url);titles.add(now.getText().toString());}PlaybackService.setQueue(urls,titles,selectedIndex);startPlaybackService();});
    next.setOnErrorListener((mp,what,extra)->{if(player==mp){now.setText("Não foi possível reproduzir este link");play.setText("▶");}return true;});
    next.prepareAsync();
   }catch(Exception e){Toast.makeText(this,"Falha ao abrir o áudio: "+e.getMessage(),Toast.LENGTH_LONG).show();}
  }
  void playSong(Song s){queue.clear();for(Song song:songs)if(included(song))queue.add(song);position=queue.indexOf(s);if(position<0){queue.add(s);position=queue.size()-1;}start(s);}
- void start(Song s){try{if(player!=null)player.release();streamUrl=null;player=new MediaPlayer();player.setDataSource(this,s.uri);player.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build());player.setOnCompletionListener(mp->{if(repeat)start(s);else step(1);});player.prepare();player.start();now.setText(s.title+" — "+s.artist);play.setText("Ⅱ");PlaybackService.setPlayer(player,now.getText().toString());startPlaybackService();}catch(Exception e){Toast.makeText(this,"Erro ao tocar: "+e.getMessage(),Toast.LENGTH_LONG).show();}}
+ void start(Song s){try{if(player!=null)player.release();streamUrl=null;player=new MediaPlayer();player.setDataSource(this,s.uri);player.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build());player.setOnCompletionListener(mp->{if(repeat)start(s);else step(1);});player.prepare();player.start();now.setText(s.title+" — "+s.artist);play.setText("Ⅱ");PlaybackService.setPlayer(player,now.getText().toString());java.util.ArrayList<String> urls=new java.util.ArrayList<>(),titles=new java.util.ArrayList<>();for(Song item:queue){urls.add(item.uri.toString());titles.add(item.title+" — "+item.artist);}PlaybackService.setQueue(urls,titles,position);startPlaybackService();}catch(Exception e){Toast.makeText(this,"Erro ao tocar: "+e.getMessage(),Toast.LENGTH_LONG).show();}}
  void toggle(){if(player==null){if(!songs.isEmpty())playSong(songs.get(0));return;}PlaybackService.toggle();play.setText(player.isPlaying()?"Ⅱ":"▶");startPlaybackService();}
  void startPlaybackService(){Intent i=new Intent(this,PlaybackService.class);if(Build.VERSION.SDK_INT>=26)startForegroundService(i);else startService(i);}
- void step(int delta){if(queue.isEmpty())return;position=shuffle?new Random().nextInt(queue.size()):(position+delta+queue.size())%queue.size();start(queue.get(position));}
+ void step(int delta){if(PlaybackService.queueUrls.isEmpty())return;PlaybackService.skip(delta);player=PlaybackService.player;}
  void createPlaylist(){EditText field=new EditText(this);new AlertDialog.Builder(this).setTitle("Nova playlist").setView(field).setPositiveButton("Criar",(d,w)->{String name=field.getText().toString().trim();if(!name.isEmpty()){playlists.putIfAbsent(name,new LinkedHashSet<>());selected=name;favs=false;save();render();}}).setNegativeButton("Cancelar",null).show();}
  void choosePlaylist(){if(playlists.isEmpty()){createPlaylist();return;}String[] names=playlists.keySet().toArray(new String[0]);new AlertDialog.Builder(this).setTitle("Playlists").setItems(names,(d,i)->{selected=names[i];favs=false;render();}).setNeutralButton("Excluir lista",(d,i)->deletePlaylist()).setNegativeButton("Fechar",null).show();}
  void deletePlaylist(){if(selected==null){Toast.makeText(this,"Abra a playlist que deseja excluir",Toast.LENGTH_SHORT).show();return;}new AlertDialog.Builder(this).setTitle("Excluir "+selected+"?").setPositiveButton("Excluir",(d,w)->{playlists.remove(selected);selected=null;save();render();}).setNegativeButton("Cancelar",null).show();}
