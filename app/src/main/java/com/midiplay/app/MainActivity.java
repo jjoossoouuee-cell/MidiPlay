@@ -25,28 +25,28 @@ public class MainActivity extends Activity {
  final Handler handler=new Handler(Looper.getMainLooper());
  LinearLayout root,items;TextView heading,now;Button play,random,loop;SeekBar seek;
  MediaPlayer player;int position=-1;boolean shuffle=false,repeat=false,favs=false;String selected=null,search="";
- int background=0xff0e1119,panel=0xff202634,orange=0xffff743c;
+ int background=0xff0a0d17,panel=0x99202a3d,orange=0xffff743c;
  int dp(int x){return (int)(x*getResources().getDisplayMetrics().density+.5f);}
- GradientDrawable bg(int color){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(15));return d;}
+ GradientDrawable bg(int color){GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{color,0x55212b3c});d.setCornerRadius(dp(17));d.setStroke(dp(1),0x55ff996b);return d;}
  TextView text(String s,int size){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(Color.WHITE);return t;}
  Button button(String s){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextColor(Color.WHITE);b.setBackground(bg(panel));return b;}
  @Override public void onCreate(Bundle state){super.onCreate(state);load();layout();requestAudio();}
  void layout(){
-  root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(12),dp(18),dp(12),dp(10));root.setBackgroundColor(background);setContentView(root);
-  TextView logo=text("◉ MidiPlay",29);logo.setTypeface(null,Typeface.BOLD);root.addView(logo);
+  root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(12),dp(18),dp(12),dp(10));root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff080d1c,0xff192037,0xff0c1020}));setContentView(root);
+  TextView logo=text("♫ MidiPlay",30);logo.setTypeface(null,Typeface.BOLD);logo.setTextColor(0xffff925b);root.addView(logo);
   TextView subtitle=text("SUA MÚSICA. SEU UNIVERSO.",11);subtitle.setTextColor(orange);root.addView(subtitle);
-  EditText input=new EditText(this);input.setSingleLine();input.setHint("Buscar música ou artista");input.setHintTextColor(0xffaab2bf);input.setTextColor(Color.WHITE);input.setBackground(bg(panel));input.setPadding(dp(12),0,dp(12),0);LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(-1,dp(48));ip.topMargin=dp(12);root.addView(input,ip);
+  EditText input=new EditText(this);input.setSingleLine();input.setHint("Buscar música ou artista");input.setHintTextColor(0xffaab2bf);input.setTextColor(Color.WHITE);input.setBackground(bg(0x88212b3d));input.setPadding(dp(12),0,dp(12),0);LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(-1,dp(48));ip.topMargin=dp(12);root.addView(input,ip);
   input.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int count){search=s.toString().toLowerCase(Locale.ROOT);render();}public void afterTextChanged(Editable e){}});
   LinearLayout tabs=new LinearLayout(this);root.addView(tabs);Button all=button("Todas"),heart=button("♥ Favoritos"),lists=button("Playlists"),add=button("+");
-  for(Button b:new Button[]{all,heart,lists,add})tabs.addView(b,new LinearLayout.LayoutParams(0,dp(52),1));
+  for(Button b:new Button[]{all,heart,lists,add}){LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(0,dp(48),1);tp.setMargins(dp(2),dp(12),dp(2),dp(10));tabs.addView(b,tp);}all.setTextColor(orange);
   all.setOnClickListener(v->{favs=false;selected=null;render();});heart.setOnClickListener(v->{favs=true;selected=null;render();});lists.setOnClickListener(v->choosePlaylist());add.setOnClickListener(v->createPlaylist());
   heading=text("Biblioteca",19);heading.setTypeface(null,Typeface.BOLD);root.addView(heading);
   ScrollView scroll=new ScrollView(this);items=new LinearLayout(this);items.setOrientation(1);scroll.addView(items);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-  LinearLayout dock=new LinearLayout(this);dock.setOrientation(1);dock.setPadding(dp(10),dp(8),dp(10),dp(8));dock.setBackground(bg(panel));root.addView(dock);
-  now=text("Escolha uma música",15);now.setSingleLine(true);now.setEllipsize(TextUtils.TruncateAt.END);dock.addView(now);
+  LinearLayout dock=new LinearLayout(this);dock.setOrientation(1);dock.setPadding(dp(10),dp(8),dp(10),dp(8));dock.setBackground(bg(0xd21c2332));root.addView(dock);
+  now=text("♫  Escolha uma música",15);now.setSingleLine(true);now.setEllipsize(TextUtils.TruncateAt.END);dock.addView(now);
   seek=new SeekBar(this);dock.addView(seek);seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar b){}public void onProgressChanged(SeekBar b,int p,boolean user){if(user&&player!=null)player.seekTo(p);}public void onStopTrackingTouch(SeekBar b){}});
   LinearLayout controls=new LinearLayout(this);dock.addView(controls);
-  random=button("⇄");Button prev=button("⏮");play=button("▶");Button next=button("⏭");loop=button("↻");
+  random=button("⇄");Button prev=button("⏮");play=button("▶");play.setTextColor(orange);Button next=button("⏭");loop=button("↻");
   for(Button b:new Button[]{random,prev,play,next,loop})controls.addView(b,new LinearLayout.LayoutParams(0,dp(50),1));
   random.setOnClickListener(v->{shuffle=!shuffle;random.setTextColor(shuffle?orange:Color.WHITE);});
   loop.setOnClickListener(v->{repeat=!repeat;loop.setTextColor(repeat?orange:Color.WHITE);});
@@ -62,9 +62,9 @@ public class MainActivity extends Activity {
  boolean included(Song s){return (!favs||favorites.contains(s.id))&&(selected==null||playlists.containsKey(selected)&&playlists.get(selected).contains(s.id));}
  void render(){if(items==null)return;items.removeAllViews();heading.setText(favs?"♥ Favoritos":selected==null?"Todas as músicas · "+songs.size():selected);
   int count=0;for(Song s:songs){if(!included(s)||!(s.title+" "+s.artist).toLowerCase(Locale.ROOT).contains(search))continue;count++;
-   LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(8),dp(5),dp(5),dp(5));row.setBackground(bg(panel));LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,dp(66));rp.bottomMargin=dp(5);items.addView(row,rp);
-   TextView note=text("♫",23);note.setTextColor(orange);row.addView(note,new LinearLayout.LayoutParams(dp(37),-2));
-   LinearLayout labels=new LinearLayout(this);labels.setOrientation(1);row.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
+   LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(8),dp(5),dp(5),dp(5));row.setBackground(bg(0x77283245));LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,dp(72));rp.bottomMargin=dp(5);items.addView(row,rp);
+   TextView note=text("♫",23);note.setTextColor(orange);note.setBackground(bg(0x553a1f1a));note.setGravity(Gravity.CENTER);row.addView(note,new LinearLayout.LayoutParams(dp(43),dp(43)));
+   LinearLayout labels=new LinearLayout(this);labels.setOrientation(1);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.leftMargin=dp(12);row.addView(labels,lp);
    TextView title=text(s.title,14);title.setSingleLine(true);title.setEllipsize(TextUtils.TruncateAt.END);labels.addView(title);
    TextView artist=text(s.artist==null?"Artista desconhecido":s.artist,11);artist.setTextColor(0xffaeb6c5);labels.addView(artist);
    Button favorite=button(favorites.contains(s.id)?"♥":"♡");favorite.setTextColor(orange);row.addView(favorite,new LinearLayout.LayoutParams(dp(43),dp(48)));favorite.setOnClickListener(v->{if(!favorites.add(s.id))favorites.remove(s.id);save();render();});
