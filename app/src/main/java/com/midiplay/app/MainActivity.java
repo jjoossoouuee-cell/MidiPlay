@@ -27,6 +27,7 @@ import java.net.*;
 import java.io.*;
 
 public class MainActivity extends Activity {
+ static Runnable nextAction,prevAction;
  static class OnlineTrack {String title,artist,audio;OnlineTrack(String t,String a,String u){title=t;artist=a;audio=u;}}
  static class Song {long id;String title,artist;Uri uri;Song(long i,String t,String a,Uri u){id=i;title=t;artist=a;uri=u;}}
  final ArrayList<Song> songs=new ArrayList<>(),queue=new ArrayList<>();
@@ -41,7 +42,7 @@ public class MainActivity extends Activity {
  GradientDrawable bg(int color){GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{color,0x33221a38});d.setCornerRadius(dp(16));d.setStroke(dp(1),0x55c3a2ff);return d;}
  TextView text(String s,int size){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(Color.WHITE);return t;}
  Button button(String s){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextColor(Color.WHITE);b.setBackground(bg(panel));return b;}
- @Override public void onCreate(Bundle state){super.onCreate(state);load();layout();requestAudio();}
+ @Override public void onCreate(Bundle state){super.onCreate(state);player=PlaybackService.player;load();layout();requestAudio();}
  void layout(){
   FrameLayout stage=new FrameLayout(this);
   stage.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff080817,0xff25143b,0xff0b0920}));
@@ -74,7 +75,7 @@ public class MainActivity extends Activity {
   for(Button b:new Button[]{random,prev,play,next,loop})controls.addView(b,new LinearLayout.LayoutParams(0,dp(50),1));
   random.setOnClickListener(v->{shuffle=!shuffle;random.setTextColor(shuffle?orange:Color.WHITE);});
   loop.setOnClickListener(v->{repeat=!repeat;loop.setTextColor(repeat?orange:Color.WHITE);});
-  prev.setOnClickListener(v->step(-1));next.setOnClickListener(v->step(1));play.setOnClickListener(v->toggle());
+  prev.setOnClickListener(v->step(-1));next.setOnClickListener(v->step(1));play.setOnClickListener(v->toggle());nextAction=()->step(1);prevAction=()->step(-1);PlaybackService.onChange=()->runOnUiThread(()->{player=PlaybackService.player;play.setText(player!=null&&player.isPlaying()?"Ⅱ":"▶");if(player!=null)now.setText(PlaybackService.title);});if(player!=null){now.setText(PlaybackService.title);play.setText(player.isPlaying()?"Ⅱ":"▶");}
   handler.post(new Runnable(){public void run(){if(player!=null)try{seek.setMax(player.getDuration());seek.setProgress(player.getCurrentPosition());}catch(Exception ignored){}handler.postDelayed(this,600);}});
   render();
  }
@@ -165,17 +166,18 @@ public class MainActivity extends Activity {
   if(host.equals("youtube.com")||host.endsWith(".youtube.com")||host.equals("youtu.be")||host.equals("spotify.com")||host.endsWith(".spotify.com")||host.equals("soundcloud.com")||host.endsWith(".soundcloud.com")){
    Toast.makeText(this,"Essa página não é um link direto de áudio",Toast.LENGTH_LONG).show();return;
   }
-  try{onlineTitle="";if(player!=null){player.release();player=null;}queue.clear();position=-1;streamUrl=url;
+  try{onlineTitle="";if(player!=null){player.release();player=null;}PlaybackService.player=null;queue.clear();position=-1;streamUrl=url;
    MediaPlayer next=new MediaPlayer();player=next;next.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build());
    next.setDataSource(this,uri);now.setText("Carregando áudio online…");play.setText("…");
-   next.setOnPreparedListener(mp->{if(player!=mp)return;mp.start();now.setText(onlineTitle.isEmpty()?"♫  Áudio online":onlineTitle);play.setText("Ⅱ");});
+   next.setOnPreparedListener(mp->{if(player!=mp)return;mp.start();now.setText(onlineTitle.isEmpty()?"♫  Áudio online":onlineTitle);play.setText("Ⅱ");PlaybackService.setPlayer(mp,now.getText().toString());startPlaybackService();});
    next.setOnErrorListener((mp,what,extra)->{if(player==mp){now.setText("Não foi possível reproduzir este link");play.setText("▶");}return true;});
    next.prepareAsync();
   }catch(Exception e){Toast.makeText(this,"Falha ao abrir o áudio: "+e.getMessage(),Toast.LENGTH_LONG).show();}
  }
  void playSong(Song s){queue.clear();for(Song song:songs)if(included(song))queue.add(song);position=queue.indexOf(s);if(position<0){queue.add(s);position=queue.size()-1;}start(s);}
- void start(Song s){try{if(player!=null)player.release();streamUrl=null;player=new MediaPlayer();player.setDataSource(this,s.uri);player.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build());player.setOnCompletionListener(mp->{if(repeat)start(s);else step(1);});player.prepare();player.start();now.setText(s.title+" — "+s.artist);play.setText("Ⅱ");}catch(Exception e){Toast.makeText(this,"Erro ao tocar: "+e.getMessage(),Toast.LENGTH_LONG).show();}}
- void toggle(){if(player==null){if(!songs.isEmpty())playSong(songs.get(0));return;}if(player.isPlaying()){player.pause();play.setText("▶");}else{player.start();play.setText("Ⅱ");}}
+ void start(Song s){try{if(player!=null)player.release();streamUrl=null;player=new MediaPlayer();player.setDataSource(this,s.uri);player.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build());player.setOnCompletionListener(mp->{if(repeat)start(s);else step(1);});player.prepare();player.start();now.setText(s.title+" — "+s.artist);play.setText("Ⅱ");PlaybackService.setPlayer(player,now.getText().toString());startPlaybackService();}catch(Exception e){Toast.makeText(this,"Erro ao tocar: "+e.getMessage(),Toast.LENGTH_LONG).show();}}
+ void toggle(){if(player==null){if(!songs.isEmpty())playSong(songs.get(0));return;}PlaybackService.toggle();play.setText(player.isPlaying()?"Ⅱ":"▶");startPlaybackService();}
+ void startPlaybackService(){Intent i=new Intent(this,PlaybackService.class);if(Build.VERSION.SDK_INT>=26)startForegroundService(i);else startService(i);}
  void step(int delta){if(queue.isEmpty())return;position=shuffle?new Random().nextInt(queue.size()):(position+delta+queue.size())%queue.size();start(queue.get(position));}
  void createPlaylist(){EditText field=new EditText(this);new AlertDialog.Builder(this).setTitle("Nova playlist").setView(field).setPositiveButton("Criar",(d,w)->{String name=field.getText().toString().trim();if(!name.isEmpty()){playlists.putIfAbsent(name,new LinkedHashSet<>());selected=name;favs=false;save();render();}}).setNegativeButton("Cancelar",null).show();}
  void choosePlaylist(){if(playlists.isEmpty()){createPlaylist();return;}String[] names=playlists.keySet().toArray(new String[0]);new AlertDialog.Builder(this).setTitle("Playlists").setItems(names,(d,i)->{selected=names[i];favs=false;render();}).setNeutralButton("Excluir lista",(d,i)->deletePlaylist()).setNegativeButton("Fechar",null).show();}
@@ -183,5 +185,5 @@ public class MainActivity extends Activity {
  void addToPlaylist(Song s){if(playlists.isEmpty()){createPlaylist();return;}String[] names=playlists.keySet().toArray(new String[0]);new AlertDialog.Builder(this).setTitle("Adicionar à playlist").setItems(names,(d,i)->{playlists.get(names[i]).add(s.id);save();Toast.makeText(this,"Adicionado a "+names[i],Toast.LENGTH_SHORT).show();}).show();}
  void save(){org.json.JSONArray fav=new org.json.JSONArray();for(Long id:favorites)fav.put(id);org.json.JSONObject lists=new org.json.JSONObject();try{for(String name:playlists.keySet()){org.json.JSONArray ids=new org.json.JSONArray();for(Long id:playlists.get(name))ids.put(id);lists.put(name,ids);}}catch(Exception ignored){}getPreferences(0).edit().putString("fav",fav.toString()).putString("lists",lists.toString()).apply();}
  void load(){try{org.json.JSONArray fav=new org.json.JSONArray(getPreferences(0).getString("fav","[]"));for(int i=0;i<fav.length();i++)favorites.add(fav.getLong(i));org.json.JSONObject lists=new org.json.JSONObject(getPreferences(0).getString("lists","{}"));Iterator<String> keys=lists.keys();while(keys.hasNext()){String name=keys.next();org.json.JSONArray a=lists.getJSONArray(name);LinkedHashSet<Long> ids=new LinkedHashSet<>();for(int i=0;i<a.length();i++)ids.add(a.getLong(i));playlists.put(name,ids);}}catch(Exception ignored){}}
- @Override protected void onDestroy(){handler.removeCallbacksAndMessages(null);if(player!=null)player.release();super.onDestroy();}
+ @Override protected void onDestroy(){handler.removeCallbacksAndMessages(null);PlaybackService.onChange=null;nextAction=null;prevAction=null;super.onDestroy();}
 }
