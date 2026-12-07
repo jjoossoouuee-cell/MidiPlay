@@ -23,8 +23,11 @@ import android.text.*;
 import android.view.*;
 import android.widget.*;
 import java.util.*;
+import java.net.*;
+import java.io.*;
 
 public class MainActivity extends Activity {
+ static class OnlineTrack {String title,artist,audio;OnlineTrack(String t,String a,String u){title=t;artist=a;audio=u;}}
  static class Song {long id;String title,artist;Uri uri;Song(long i,String t,String a,Uri u){id=i;title=t;artist=a;uri=u;}}
  final ArrayList<Song> songs=new ArrayList<>(),queue=new ArrayList<>();
  final LinkedHashSet<Long> favorites=new LinkedHashSet<>();
@@ -33,7 +36,7 @@ public class MainActivity extends Activity {
  LinearLayout root,items;TextView heading,now;Button play,random,loop;SeekBar seek;
  MediaPlayer player;int position=-1;boolean shuffle=false,repeat=false,favs=false;String selected=null,search="";
  int background=0xff0a0d17,panel=0x99202a3d,orange=0xffb46aff;
- int sceneIndex; TextView sceneLabel; boolean explore=false; String streamUrl=null;
+ int sceneIndex; TextView sceneLabel; boolean explore=false; String streamUrl=null; final ArrayList<OnlineTrack> onlineTracks=new ArrayList<>(); boolean searchingOnline=false; String onlineMessage="";
  int dp(int x){return (int)(x*getResources().getDisplayMetrics().density+.5f);}
  GradientDrawable bg(int color){GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{color,0x33221a38});d.setCornerRadius(dp(16));d.setStroke(dp(1),0x55c3a2ff);return d;}
  TextView text(String s,int size){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(Color.WHITE);return t;}
@@ -56,7 +59,7 @@ public class MainActivity extends Activity {
   scene.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Cenários do MidiPlay").setMessage("O aplicativo escolhe um dos cinco cenários automaticamente a cada abertura.").setPositiveButton("Entendi",null).show());
   TextView welcome=text("✦  Descubra o som do seu mundo",13);welcome.setTextColor(0xffd4b9fa);LinearLayout.LayoutParams wp=new LinearLayout.LayoutParams(-1,dp(38));wp.topMargin=dp(13);root.addView(welcome,wp);welcome.setGravity(Gravity.CENTER_VERTICAL);
   EditText input=new EditText(this);input.setSingleLine();input.setHint("Buscar música ou artista");input.setHintTextColor(0xffaab2bf);input.setTextColor(Color.WHITE);input.setBackground(glass(0x99422a60,0x88bca1f5,18));input.setPadding(dp(12),0,dp(12),0);LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(-1,dp(48));ip.topMargin=dp(12);root.addView(input,ip);
-  input.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int count){search=s.toString().toLowerCase(Locale.ROOT);render();}public void afterTextChanged(Editable e){}});
+  input.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int count){search=s.toString().toLowerCase(Locale.ROOT);if(explore){handler.removeCallbacks(searchTask);handler.postDelayed(searchTask,650);}else render();}public void afterTextChanged(Editable e){}});
   LinearLayout tabs=new LinearLayout(this);root.addView(tabs);Button all=button("Todas"),heart=button("♥ Favoritos"),lists=button("Playlists"),add=button("+");
   for(Button b:new Button[]{all,heart,lists,add}){LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(0,dp(48),1);tp.setMargins(dp(2),dp(12),dp(2),dp(10));tabs.addView(b,tp);}all.setTextColor(orange);all.setBackground(glass(0xaa54327a,0xffcba9ff,18));
   all.setOnClickListener(v->{favs=false;selected=null;render();});heart.setOnClickListener(v->{favs=true;selected=null;render();});lists.setOnClickListener(v->choosePlaylist());add.setOnClickListener(v->createPlaylist());
@@ -109,24 +112,46 @@ public class MainActivity extends Activity {
   }
   if(count==0){TextView empty=text("Nenhum áudio encontrado. Verifique as permissões ou a lista.",14);empty.setPadding(0,dp(30),0,0);items.addView(empty);}
  }
+ Runnable searchTask=()->searchOnline();
  void renderExplore(){
   heading.setText("Explorar • Buscar na internet");
   TextView intro=text("Pesquise artistas, remixes e músicas nas plataformas oficiais. A reprodução online segue as regras de cada serviço.",13);intro.setPadding(dp(10),dp(14),dp(10),dp(18));intro.setBackground(glass(0x77452c63,0x66c1a3f1,18));items.addView(intro,new LinearLayout.LayoutParams(-1,-2));
-  String[] services={"♫  Reproduzir link de áudio","▶  YouTube","☁  SoundCloud","♫  Spotify"};
-  String[] descriptions={"Cole um URL direto de MP3, AAC ou stream compatível","Encontre vídeos e músicas no YouTube","Encontre faixas e mixes no SoundCloud","Encontre artistas e músicas no Spotify"};
-  String[] urls={"","https://www.youtube.com/results?search_query=","https://soundcloud.com/search?q=","https://open.spotify.com/search/"};
-  for(int i=0;i<services.length;i++){
-   final String base=urls[i];LinearLayout tile=new LinearLayout(this);tile.setOrientation(1);tile.setPadding(dp(18),dp(14),dp(18),dp(14));tile.setBackground(glass(0x88402b5d,0x99b591f1,18));
-   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(92));lp.topMargin=dp(10);items.addView(tile,lp);
-   TextView title=text(services[i],19);title.setTypeface(null,Typeface.BOLD);tile.addView(title);
-   TextView desc=text(descriptions[i]+"  ↗",12);desc.setTextColor(0xffd6c0ed);tile.addView(desc);
-   tile.setOnClickListener(v->{if(base.isEmpty()){askStream();return;}String term=search.trim();if(term.isEmpty()){Toast.makeText(this,"Digite o nome da música na busca acima",Toast.LENGTH_LONG).show();return;}
-    try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(base+Uri.encode(term))));}catch(Exception e){Toast.makeText(this,"Nenhum navegador disponível",Toast.LENGTH_LONG).show();}
-   });
+  Button go=button("⌕  PESQUISAR E REPRODUZIR");go.setTextColor(Color.WHITE);go.setBackground(glass(0xff6b38a6,0xffd8b4ff,18));LinearLayout.LayoutParams gp=new LinearLayout.LayoutParams(-1,dp(50));gp.topMargin=dp(10);items.addView(go,gp);go.setOnClickListener(v->searchOnline());
+  TextView status=text(searchingOnline?"Pesquisando músicas…":onlineMessage.isEmpty()?"Digite o nome da música no campo superior.":onlineMessage,13);status.setTextColor(0xffdbc6fa);status.setPadding(dp(8),dp(14),dp(8),dp(12));items.addView(status);
+  for(OnlineTrack t:onlineTracks){
+   LinearLayout tile=new LinearLayout(this);tile.setGravity(Gravity.CENTER_VERTICAL);tile.setPadding(dp(12),dp(8),dp(12),dp(8));tile.setBackground(glass(0x99402b5d,0x88b591f1,16));
+   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(78));lp.bottomMargin=dp(7);items.addView(tile,lp);
+   TextView art=text("♫",24);art.setTextColor(0xffd8b0ff);art.setGravity(Gravity.CENTER);art.setBackground(glass(0x88542b80,0x88b591f1,12));tile.addView(art,new LinearLayout.LayoutParams(dp(48),dp(48)));
+   LinearLayout meta=new LinearLayout(this);meta.setOrientation(1);LinearLayout.LayoutParams ml=new LinearLayout.LayoutParams(0,-2,1);ml.leftMargin=dp(10);tile.addView(meta,ml);
+   TextView name=text(t.title,14);name.setSingleLine(true);name.setEllipsize(TextUtils.TruncateAt.END);name.setTypeface(null,Typeface.BOLD);meta.addView(name);
+   TextView artist=text(t.artist+" • Jamendo",11);artist.setTextColor(0xffc7b4df);meta.addView(artist);
+   Button start=button("▶");start.setBackground(glass(0xff6b38a6,0xffd8b4ff,20));tile.addView(start,new LinearLayout.LayoutParams(dp(50),dp(48)));
+   tile.setOnClickListener(v->playOnline(t));start.setOnClickListener(v->playOnline(t));
   }
-  TextView note=text("DICA: as músicas do celular continuam disponíveis offline. YouTube e Spotify não autorizam extrair o áudio dos seus players para reprodução oculta no MidiPlay.",12);
+  TextView note=text("Catálogo Jamendo: músicas de artistas independentes, reprodução dentro do MidiPlay. Algumas músicas comerciais podem não estar disponíveis. Integração de demonstração.",12);
   note.setTextColor(0xffbfaed7);note.setPadding(dp(8),dp(18),dp(8),dp(8));items.addView(note);
  }
+ void searchOnline(){
+  String term=search.trim();if(term.isEmpty()){onlineMessage="Digite o nome de uma música ou artista.";render();return;}
+  if(searchingOnline)return;searchingOnline=true;onlineMessage="";onlineTracks.clear();render();
+  new Thread(()->{
+   ArrayList<OnlineTrack> found=new ArrayList<>();String message="";
+   HttpURLConnection conn=null;
+   try{
+    String url="https://api.jamendo.com/v3.0/tracks/?client_id=709fa152&format=json&limit=30&audioformat=mp32&search="+URLEncoder.encode(term,"UTF-8");
+    conn=(HttpURLConnection)new URL(url).openConnection();conn.setConnectTimeout(12000);conn.setReadTimeout(12000);
+    try(InputStream input=conn.getInputStream();ByteArrayOutputStream bytes=new ByteArrayOutputStream()){byte[] buffer=new byte[8192];int n;while((n=input.read(buffer))!=-1)bytes.write(buffer,0,n);
+     org.json.JSONObject data=new org.json.JSONObject(bytes.toString("UTF-8"));org.json.JSONArray tracks=data.optJSONArray("results");
+     if(tracks!=null)for(int i=0;i<tracks.length();i++){org.json.JSONObject track=tracks.getJSONObject(i);String audio=track.optString("audio");if(audio.startsWith("https://"))found.add(new OnlineTrack(track.optString("name"),track.optString("artist_name"),audio));}
+    }
+    message=found.isEmpty()?"Nenhuma faixa disponível neste catálogo para essa busca.":"Resultados encontrados: "+found.size();
+   }catch(Exception e){message="Falha na pesquisa. Verifique a internet e tente novamente.";}
+   finally{if(conn!=null)conn.disconnect();}
+   final String msg=message;runOnUiThread(()->{searchingOnline=false;onlineTracks.clear();onlineTracks.addAll(found);onlineMessage=msg;if(explore)render();});
+  }).start();
+ }
+ void playOnline(OnlineTrack t){playStream(t.audio);now.setText("Carregando: "+t.title+" — "+t.artist);onlineTitle=t.title+" — "+t.artist;}
+ String onlineTitle="";
  void askStream(){
   EditText address=new EditText(this);address.setSingleLine();address.setHint("https://exemplo.com/audio.mp3");address.setInputType(android.text.InputType.TYPE_TEXT_VARIATION_URI);
   LinearLayout pad=new LinearLayout(this);pad.setPadding(dp(18),dp(8),dp(18),0);pad.addView(address,new LinearLayout.LayoutParams(-1,dp(52)));
@@ -140,10 +165,10 @@ public class MainActivity extends Activity {
   if(host.equals("youtube.com")||host.endsWith(".youtube.com")||host.equals("youtu.be")||host.equals("spotify.com")||host.endsWith(".spotify.com")||host.equals("soundcloud.com")||host.endsWith(".soundcloud.com")){
    Toast.makeText(this,"Essa página não é um link direto de áudio",Toast.LENGTH_LONG).show();return;
   }
-  try{if(player!=null){player.release();player=null;}queue.clear();position=-1;streamUrl=url;
+  try{onlineTitle="";if(player!=null){player.release();player=null;}queue.clear();position=-1;streamUrl=url;
    MediaPlayer next=new MediaPlayer();player=next;next.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build());
    next.setDataSource(this,uri);now.setText("Carregando áudio online…");play.setText("…");
-   next.setOnPreparedListener(mp->{if(player!=mp)return;mp.start();now.setText("♫  Rádio / Áudio online");play.setText("Ⅱ");});
+   next.setOnPreparedListener(mp->{if(player!=mp)return;mp.start();now.setText(onlineTitle.isEmpty()?"♫  Áudio online":onlineTitle);play.setText("Ⅱ");});
    next.setOnErrorListener((mp,what,extra)->{if(player==mp){now.setText("Não foi possível reproduzir este link");play.setText("▶");}return true;});
    next.prepareAsync();
   }catch(Exception e){Toast.makeText(this,"Falha ao abrir o áudio: "+e.getMessage(),Toast.LENGTH_LONG).show();}
