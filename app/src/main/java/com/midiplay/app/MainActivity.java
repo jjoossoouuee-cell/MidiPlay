@@ -33,7 +33,7 @@ public class MainActivity extends Activity {
  LinearLayout root,items;TextView heading,now;Button play,random,loop;SeekBar seek;
  MediaPlayer player;int position=-1;boolean shuffle=false,repeat=false,favs=false;String selected=null,search="";
  int background=0xff0a0d17,panel=0x99202a3d,orange=0xffb46aff;
- int sceneIndex; TextView sceneLabel;
+ int sceneIndex; TextView sceneLabel; boolean explore=false;
  int dp(int x){return (int)(x*getResources().getDisplayMetrics().density+.5f);}
  GradientDrawable bg(int color){GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{color,0x33221a38});d.setCornerRadius(dp(16));d.setStroke(dp(1),0x55c3a2ff);return d;}
  TextView text(String s,int size){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(Color.WHITE);return t;}
@@ -60,6 +60,7 @@ public class MainActivity extends Activity {
   LinearLayout tabs=new LinearLayout(this);root.addView(tabs);Button all=button("Todas"),heart=button("♥ Favoritos"),lists=button("Playlists"),add=button("+");
   for(Button b:new Button[]{all,heart,lists,add}){LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(0,dp(48),1);tp.setMargins(dp(2),dp(12),dp(2),dp(10));tabs.addView(b,tp);}all.setTextColor(orange);all.setBackground(glass(0xaa54327a,0xffcba9ff,18));
   all.setOnClickListener(v->{favs=false;selected=null;render();});heart.setOnClickListener(v->{favs=true;selected=null;render();});lists.setOnClickListener(v->choosePlaylist());add.setOnClickListener(v->createPlaylist());
+  Button exploreButton=button("⌕  EXPLORAR MÚSICAS  •  YouTube / SoundCloud / Spotify");exploreButton.setTextColor(0xffe8c9ff);exploreButton.setBackground(glass(0xaa482a75,0xffa986ed,18));LinearLayout.LayoutParams ep=new LinearLayout.LayoutParams(-1,dp(46));ep.bottomMargin=dp(9);root.addView(exploreButton,ep);exploreButton.setOnClickListener(v->{explore=!explore;exploreButton.setText(explore?"← VOLTAR À BIBLIOTECA":"⌕  EXPLORAR MÚSICAS  •  YouTube / SoundCloud / Spotify");render();});
   heading=text("Biblioteca",20);heading.setTypeface(null,Typeface.BOLD);heading.setTextColor(0xfff0e5ff);root.addView(heading);
   ScrollView scroll=new ScrollView(this);items=new LinearLayout(this);items.setOrientation(1);scroll.addView(items);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
   LinearLayout dock=new LinearLayout(this);dock.setOrientation(1);dock.setPadding(dp(10),dp(8),dp(10),dp(8));dock.setBackground(glass(0xe01b142f,0xff9f75d9,22));root.addView(dock);
@@ -95,7 +96,7 @@ public class MainActivity extends Activity {
   try(Cursor cursor=getContentResolver().query(base,fields,null,null,MediaStore.Audio.Media.TITLE+" COLLATE NOCASE ASC")){if(cursor!=null)while(cursor.moveToNext()){long id=cursor.getLong(0);songs.add(new Song(id,cursor.getString(1),cursor.getString(2),ContentUris.withAppendedId(base,id)));}}catch(Exception e){Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show();}render();
  }
  boolean included(Song s){return (!favs||favorites.contains(s.id))&&(selected==null||playlists.containsKey(selected)&&playlists.get(selected).contains(s.id));}
- void render(){if(items==null)return;items.removeAllViews();heading.setText(favs?"♥ Favoritos":selected==null?"Todas as músicas · "+songs.size():selected);
+ void render(){if(items==null)return;items.removeAllViews();if(explore){renderExplore();return;}heading.setText(favs?"♥ Favoritos":selected==null?"Todas as músicas · "+songs.size():selected);
   int count=0;for(Song s:songs){if(!included(s)||!(s.title+" "+s.artist).toLowerCase(Locale.ROOT).contains(search))continue;count++;
    LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(8),dp(5),dp(5),dp(5));row.setBackground(glass(0x663a2858,0x77b995e6,18));LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,dp(72));rp.bottomMargin=dp(5);items.addView(row,rp);
    TextView note=text("♫",23);note.setTextColor(orange);note.setBackground(glass(0x99502d76,0xffb993f3,12));note.setGravity(Gravity.CENTER);row.addView(note,new LinearLayout.LayoutParams(dp(43),dp(43)));
@@ -107,6 +108,24 @@ public class MainActivity extends Activity {
    row.setOnClickListener(v->playSong(s));
   }
   if(count==0){TextView empty=text("Nenhum áudio encontrado. Verifique as permissões ou a lista.",14);empty.setPadding(0,dp(30),0,0);items.addView(empty);}
+ }
+ void renderExplore(){
+  heading.setText("Explorar • Buscar na internet");
+  TextView intro=text("Pesquise artistas, remixes e músicas nas plataformas oficiais. A reprodução online segue as regras de cada serviço.",13);intro.setPadding(dp(10),dp(14),dp(10),dp(18));intro.setBackground(glass(0x77452c63,0x66c1a3f1,18));items.addView(intro,new LinearLayout.LayoutParams(-1,-2));
+  String[] services={"▶  YouTube","☁  SoundCloud","♫  Spotify"};
+  String[] descriptions={"Encontre vídeos e músicas no YouTube","Encontre faixas e mixes no SoundCloud","Encontre artistas e músicas no Spotify"};
+  String[] urls={"https://www.youtube.com/results?search_query=","https://soundcloud.com/search?q=","https://open.spotify.com/search/"};
+  for(int i=0;i<services.length;i++){
+   final String base=urls[i];LinearLayout tile=new LinearLayout(this);tile.setOrientation(1);tile.setPadding(dp(18),dp(14),dp(18),dp(14));tile.setBackground(glass(0x88402b5d,0x99b591f1,18));
+   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(92));lp.topMargin=dp(10);items.addView(tile,lp);
+   TextView title=text(services[i],19);title.setTypeface(null,Typeface.BOLD);tile.addView(title);
+   TextView desc=text(descriptions[i]+"  ↗",12);desc.setTextColor(0xffd6c0ed);tile.addView(desc);
+   tile.setOnClickListener(v->{String term=search.trim();if(term.isEmpty()){Toast.makeText(this,"Digite o nome da música na busca acima",Toast.LENGTH_LONG).show();return;}
+    try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(base+Uri.encode(term))));}catch(Exception e){Toast.makeText(this,"Nenhum navegador disponível",Toast.LENGTH_LONG).show();}
+   });
+  }
+  TextView note=text("DICA: as músicas do celular continuam disponíveis offline. YouTube e Spotify não autorizam extrair o áudio dos seus players para reprodução oculta no MidiPlay.",12);
+  note.setTextColor(0xffbfaed7);note.setPadding(dp(8),dp(18),dp(8),dp(8));items.addView(note);
  }
  void playSong(Song s){queue.clear();for(Song song:songs)if(included(song))queue.add(song);position=queue.indexOf(s);if(position<0){queue.add(s);position=queue.size()-1;}start(s);}
  void start(Song s){try{if(player!=null)player.release();player=new MediaPlayer();player.setDataSource(this,s.uri);player.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC).build());player.setOnCompletionListener(mp->{if(repeat)start(s);else step(1);});player.prepare();player.start();now.setText(s.title+" — "+s.artist);play.setText("Ⅱ");}catch(Exception e){Toast.makeText(this,"Erro ao tocar: "+e.getMessage(),Toast.LENGTH_LONG).show();}}
