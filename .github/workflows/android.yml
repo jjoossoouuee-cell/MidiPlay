@@ -14,8 +14,20 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle :app:assembleDebug
+      - name: Configurar assinatura permanente josoe.josoe
+        env:
+          KEYSTORE_BASE64: ${{ secrets.JOSOE_KEYSTORE_BASE64 }}
+          SIGNING_PASSWORD: ${{ secrets.JOSOE_KEYSTORE_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_BASE64" || { echo "Configure JOSOE_KEYSTORE_BASE64 em Actions secrets"; exit 1; }
+          test -n "$SIGNING_PASSWORD" || { echo "Configure JOSOE_KEYSTORE_PASSWORD em Actions secrets"; exit 1; }
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/josoe-release.jks"
+          echo "SIGNING_STORE_FILE=$RUNNER_TEMP/josoe-release.jks" >> "$GITHUB_ENV"
+          echo "SIGNING_PASSWORD=$SIGNING_PASSWORD" >> "$GITHUB_ENV"
+          echo "SIGNING_KEY_ALIAS=josoe-josoe" >> "$GITHUB_ENV"
+      - name: Compilar APK release assinado
+        run: gradle :app:assembleRelease --stacktrace
       - uses: actions/upload-artifact@v4
         with:
-          name: MidiPlay-APK
-          path: app/build/outputs/apk/debug/*.apk
+          name: MidiPlay-APK-Assinado
+          path: app/build/outputs/apk/release/*.apk
